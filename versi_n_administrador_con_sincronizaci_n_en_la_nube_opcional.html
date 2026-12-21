@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rueda - Atocha cercanías (Administrador)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #F4F1F8;
+      color: #3A164A;
+    }
+    .table-scroll::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    .table-scroll::-webkit-scrollbar-track {
+      background: #E8E1F0;
+      border-radius: 9999px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb {
+      background: #9B7BB0;
+      border-radius: 9999px;
+    }
+    .tab-btn {
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+    .tab-active {
+      background-color: #5C1D73;
+      color: #FFFFFF;
+    }
+    .tab-inactive {
+      background-color: transparent;
+      color: #722B8C;
+    }
+    .tab-inactive:hover {
+      background-color: #EFE8F5;
+    }
+    body.readonly-mode [data-edit-only="true"] {
+      display: none !important;
+    }
+    @media print {
+      @page {
+        size: landscape;
+        margin: 8mm;
+      }
+      body {
+        background: #FFFFFF !important;
+        color: #000000 !important;
+      }
+      header > div:last-child,
+      #toast,
+      [data-edit-only="true"],
+      #btnToggleEditMode,
+      #btnPrintPdf,
+      [id^="modal"] {
+        display: none !important;
+      }
+      main {
+        max-width: 100% !important;
+        padding: 0 !important;
+      }
+      .table-scroll {
+        overflow: visible !important;
+      }
+      .sticky {
+        position: static !important;
+      }
+      .print-section-break {
+        break-before: page;
+        page-break-before: always;
+      }
+      .print-only-report {
+        display: block !important;
+      }
+    }
+    .print-only-report {
+      display: none;
+    }
+    body.is-mobile main {
+      padding-left: 0.75rem;
+      padding-right: 0.75rem;
+      padding-top: 0.85rem;
+      padding-bottom: 1.5rem;
+    }
+    body.is-mobile header h1 {
+      font-size: 1.05rem;
+    }
+    body.is-mobile header button {
+      padding: 0.42rem 0.65rem;
+      font-size: 0.75rem;
+    }
+    body.is-mobile .tab-btn {
+      padding: 0.45rem 0.7rem;
+      font-size: 0.75rem;
+    }
+    body.is-mobile table {
+      font-size: 0.75rem;
+    }
+    body.is-mobile th,
+    body.is-mobile td {
+      padding-left: 0.45rem !important;
+      padding-right: 0.45rem !important;
+    }
+    body.is-mobile #balanceChart {
+      max-height: 240px;
+    }
+    body.is-mobile [id^="modal"] > div {
+      max-height: 92vh;
+      border-radius: 1rem;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <header class="bg-[#5C1D73] text-white shadow-sm z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-[#722B8C] flex items-center justify-center shadow-inner">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight">Rueda - Atocha cercanías</h1>
+          <p class="text-xs text-purple-100">Versión Administrador · Gestión, sync nube opcional y cambios</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnOpenCloudModal" data-edit-only="true" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-sm font-medium transition border border-white/20">
+          Sync nube
+        </button>
+        <button id="btnPrintPdf" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-sm font-medium transition border border-white/20">
+          Exportar PDF
+        </button>
+        <button id="btnToggleEditMode" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 text-amber-100 text-sm font-medium transition border border-amber-300/40">
+          Edición activa · Bloquear
+        </button>
+        <button id="btnChangePin" data-edit-only="true" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-sm font-medium transition border border-white/20">
+          Cambiar PIN
+        </button>
+        <button id="btnOpenAgentsModal" data-edit-only="true" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-sm font-medium transition border border-white/20">
+          Gestionar agentes
+        </button>
+        <button id="btnOpenResetModal" data-edit-only="true" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-100 text-sm font-medium transition border border-red-300/30">
+          Restablecer
+        </button>
+      </div>
+    </div>
+
+    <div class="bg-white border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <nav class="flex overflow-x-auto gap-1 py-2 no-scrollbar" aria-label="Pestañas">
+          <button data-tab="balance-anual" class="tab-btn tab-active whitespace-nowrap px-4 py-2 rounded-lg text-sm font-semibold">Balance anual</button>
+          <button data-tab="historico" class="tab-btn tab-inactive whitespace-nowrap px-4 py-2 rounded-lg text-sm font-semibold">Histórico WhatsApp</button>
+          <button data-tab="balance-mensual" class="tab-btn tab-inactive whitespace-nowrap px-4 py-2 rounded-lg text-sm font-semibold">Balance mensual</button>
+          <button data-tab="escalera" class="tab-btn tab-inactive whitespace-nowrap px-4 py-2 rounded-lg text-sm font-semibold">Escalera 2027</button>
+          <button data-tab="reglas" class="tab-btn tab-inactive whitespace-nowrap px-4 py-2 rounded-lg text-sm font-semibold">Reglas</button>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-3 rounded-xl shadow-md text-sm font-medium text-white bg-[#5C1D73]"></div>
+
+    <!-- PESTAÑA 1: BALANCE ANUAL -->
+    <section id="tab-balance-anual" class="space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-purple-200/70">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total agentes</p>
+          <p id="kpiTotalAgentes" class="mt-2 text-3xl font-bold text-[#5C1D73]">0</p>
+          <p class="mt-1 text-xs text-slate-400">Activos en Rueda 2027</p>
+        </div>
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-purple-200/70">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Cambios realizados</p>
+          <p id="kpiCambiosRealizados" class="mt-2 text-3xl font-bold text-[#722B8C]">0</p>
+          <p class="mt-1 text-xs text-slate-400">Registrados en WhatsApp</p>
+        </div>
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Límite superado (&lt; -4)</p>
+          <p id="kpiLimiteSuperado" class="mt-2 text-3xl font-bold text-[#991B1B]">0</p>
+          <p class="mt-1 text-xs text-slate-400">Agentes fuera de límite</p>
+        </div>
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Saldo global</p>
+          <p id="kpiSaldoGlobal" class="mt-2 text-3xl font-bold text-[#166534]">0</p>
+          <p class="mt-1 text-xs text-slate-400">Suma de saldos 2026 + 2027</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div class="xl:col-span-2 bg-white rounded-2xl shadow-sm border border-purple-200/70 overflow-hidden">
+          <div class="px-6 py-4 border-b border-purple-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-[#5C1D73]">Balance anual por agente</h2>
+              <p class="text-xs text-slate-500">Edita los saldos de 2026 y 2027 directamente o añade nuevos miembros al equipo.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btnOpenAddAgentModal" data-edit-only="true" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#722B8C] hover:bg-[#8638A3] text-white text-xs font-semibold transition">+ Añadir agente</button>
+              <button id="btnQuickAddChange" data-edit-only="true" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#5C1D73] hover:bg-[#722B8C] text-white text-xs font-semibold transition">+ Nuevo cambio</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto table-scroll">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-[#F4F1F8] text-[#5C1D73] text-xs uppercase font-semibold">
+                <tr>
+                  <th class="px-5 py-3">Agente</th>
+                  <th class="px-3 py-3 text-center">Saldo 2026</th>
+                  <th class="px-3 py-3 text-center">Saldo 2027</th>
+                  <th class="px-3 py-3 text-center">Realizados (+)</th>
+                  <th class="px-3 py-3 text-center">Solicitados (-)</th>
+                  <th class="px-3 py-3 text-center">Balance neto</th>
+                  <th class="px-5 py-3 text-center">Estado</th>
+                  <th class="px-4 py-3 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="balanceAnualBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-purple-200/70 p-6 flex flex-col">
+          <h2 class="text-base font-bold text-[#5C1D73]">Balance neto por agente</h2>
+          <p class="text-xs text-slate-500 mb-4">Verde: ≥ 0 · Ámbar: -1 a -4 · Rojo: &lt; -4</p>
+          <div class="relative flex-1 min-h-[300px]">
+            <canvas id="balanceChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PESTAÑA 2: HISTÓRICO -->
+    <section id="tab-historico" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-purple-200/70 p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 flex-1">
+          <input type="text" id="filterSearch" placeholder="Buscar por agente u observaciones..." class="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200 text-sm">
+          <select id="filterAgent" class="px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"><option value="">Todos los agentes</option></select>
+          <select id="filterStatus" class="px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+            <option value="">Todos los estados</option>
+            <option value="Realizado">Realizado</option>
+            <option value="Pendiente">Pendiente</option>
+            <option value="Cancelado">Cancelado</option>
+            <option value="No contabiliza">No contabiliza</option>
+          </select>
+        </div>
+        <button id="btnOpenAddRecordModal" data-edit-only="true" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#5C1D73] hover:bg-[#722B8C] text-white text-sm font-semibold">+ Registrar cambio</button>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-purple-200/70 overflow-hidden">
+        <div class="overflow-x-auto table-scroll">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-[#F4F1F8] text-[#5C1D73] text-xs uppercase font-semibold">
+              <tr>
+                <th class="px-4 py-3">Fecha solicitud</th>
+                <th class="px-4 py-3">Fecha servicio</th>
+                <th class="px-4 py-3">Mes</th>
+                <th class="px-4 py-3">Solicita (-1)</th>
+                <th class="px-4 py-3">Hace servicio (+1)</th>
+                <th class="px-4 py-3 text-center">Estado</th>
+                <th class="px-4 py-3">Observaciones</th>
+                <th class="px-4 py-3 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="historicoBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-amber-200/80 overflow-hidden">
+        <div class="px-6 py-4 bg-amber-50/70 border-b border-amber-200/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h3 class="text-base font-bold text-amber-900">Peticiones de 2026 (referencia histórica)</h3>
+            <p class="text-xs text-amber-800/80">No afectan al balance neto de 2027.</p>
+          </div>
+          <button id="btnOpenAddRecord2026Modal" data-edit-only="true" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold">+ Añadir petición 2026</button>
+        </div>
+        <div class="overflow-x-auto table-scroll">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-amber-50/60 text-amber-900 text-xs uppercase font-semibold">
+              <tr>
+                <th class="px-4 py-3">Fecha solicitud</th>
+                <th class="px-4 py-3">Fecha servicio</th>
+                <th class="px-4 py-3">Solicita</th>
+                <th class="px-4 py-3">Hace servicio</th>
+                <th class="px-4 py-3 text-center">Estado</th>
+                <th class="px-4 py-3">Observaciones</th>
+                <th class="px-4 py-3 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="historico2026Body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- PESTAÑA 3: BALANCE MENSUAL -->
+    <section id="tab-balance-mensual" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-purple-200/70 overflow-hidden">
+        <div class="px-6 py-4 border-b border-purple-100">
+          <h2 class="text-base font-bold text-[#5C1D73]">Balance mensual por agente (2027)</h2>
+        </div>
+        <div class="overflow-x-auto table-scroll">
+          <table class="w-full text-xs text-center border-collapse">
+            <thead class="bg-[#F4F1F8] text-[#5C1D73] uppercase font-semibold">
+              <tr>
+                <th class="px-4 py-3 text-left sticky left-0 bg-[#F4F1F8] z-10 border-r border-purple-200">Agente</th>
+                <th class="px-2.5 py-3">Ene</th><th class="px-2.5 py-3">Feb</th><th class="px-2.5 py-3">Mar</th>
+                <th class="px-2.5 py-3">Abr</th><th class="px-2.5 py-3">May</th><th class="px-2.5 py-3">Jun</th>
+                <th class="px-2.5 py-3">Jul</th><th class="px-2.5 py-3">Ago</th><th class="px-2.5 py-3">Sep</th>
+                <th class="px-2.5 py-3">Oct</th><th class="px-2.5 py-3">Nov</th><th class="px-2.5 py-3">Dic</th>
+                <th class="px-4 py-3 bg-purple-100">Total</th>
+              </tr>
+            </thead>
+            <tbody id="balanceMensualBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- PESTAÑA 4: ESCALERA 2027 -->
+    <section id="tab-escalera" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-purple-200/70 p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <select id="escaleraMonth" class="px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"></select>
+          <select id="escaleraAgentFilter" class="px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"><option value="">Todos los agentes</option></select>
+        </div>
+        <div class="flex flex-wrap items-center gap-2" data-edit-only="true">
+          <button id="btnSeriesAtocha" type="button" class="px-3.5 py-2 rounded-xl bg-[#5C1D73] text-white text-xs font-semibold">Atocha (21 turnos)</button>
+          <button id="btnSeriesMostoles" type="button" class="px-3.5 py-2 rounded-xl bg-[#722B8C] text-white text-xs font-semibold">Móstoles (9 turnos)</button>
+          <button id="btnOpenAddResidenciaModal" type="button" class="px-3.5 py-2 rounded-xl bg-purple-100 text-[#5C1D73] text-xs font-semibold">+ Añadir residencia</button>
+        </div>
+      </div>
+      <div id="escaleraResidencesContainer" class="space-y-6"></div>
+    </section>
+
+    <!-- PESTAÑA 5: REGLAS -->
+    <section id="tab-reglas" class="hidden space-y-4">
+      <div id="reglasGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <section id="printReportContainer" class="print-only-report space-y-6"></section>
+  </main>
+
+  <!-- MODAL: SYNC NUBE (SUPABASE REST) -->
+  <div id="modalCloudSync" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
+      <div class="px-6 py-4 bg-[#5C1D73] text-white flex items-center justify-between">
+        <h3 class="font-bold text-base">Sincronización en la nube (Supabase)</h3>
+        <button data-close="modalCloudSync" class="text-purple-200 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form id="formCloudSync" class="p-6 space-y-3">
+        <p class="text-xs text-slate-500">Tabla esperada: <code>rueda_state</code> con columnas <code>id</code> (text PK) y <code>payload</code> (jsonb).</p>
+        <div>
+          <label for="cloudUrl" class="block text-xs font-semibold text-slate-600 mb-1">Supabase URL</label>
+          <input type="url" id="cloudUrl" placeholder="https://xxxx.supabase.co" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+        </div>
+        <div>
+          <label for="cloudAnonKey" class="block text-xs font-semibold text-slate-600 mb-1">Anon Key (pública)</label>
+          <input type="password" id="cloudAnonKey" placeholder="eyJ..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+        </div>
+        <div>
+          <label for="cloudDocId" class="block text-xs font-semibold text-slate-600 mb-1">ID de documento</label>
+          <input type="text" id="cloudDocId" value="rueda_2027" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+        </div>
+        <div class="flex flex-wrap justify-between gap-2 pt-2">
+          <button type="button" id="btnCloudPushNow" class="px-3 py-2 rounded-xl bg-purple-100 text-[#5C1D73] text-xs font-semibold">Subir ahora</button>
+          <div class="flex gap-2">
+            <button type="button" data-close="modalCloudSync" class="px-4 py-2 rounded-xl border border-slate-200 text-sm">Cancelar</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-[#5C1D73] text-white text-sm font-semibold">Guardar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODALES EXISTENTES (Exportar PDF, Record, Record2026, AddAgent, AddResidencia, ConfirmDeleteAgent, Agents, ConfirmReset, Series21, Cell, Pin) -->
+  <div id="modalExportPdf" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
+      <div class="px-6 py-4 bg-[#5C1D73] text-white flex items-center justify-between">
+        <h3 class="font-bold text-base">Exportar PDF</h3>
+        <button data-close="modalExportPdf" class="text-purple-200 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form id="formExportPdf" class="p-6 space-y-4">
+        <div class="space-y-2 text-sm">
+          <label class="flex items-center gap-2"><input type="checkbox" id="pdfIncludeAnual" checked><span>Balance anual</span></label>
+          <label class="flex items-center gap-2"><input type="checkbox" id="pdfIncludeMensual" checked><span>Balance mensual</span></label>
+          <label class="flex items-center gap-2"><input type="checkbox" id="pdfIncludeEscalera" checked><span>Escalera 2027</span></label>
+        </div>
+        <div>
+          <label for="pdfEscaleraMonth" class="block text-xs font-semibold text-slate-600 mb-1">Mes de la Escalera 2027</label>
+          <select id="pdfEscaleraMonth" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"></select>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" data-close="modalExportPdf" class="px-4 py-2 rounded-xl border border-slate-200 text-sm">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-[#5C1D73] text-white text-sm font-semibold">Generar PDF</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modalRecord" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden">
+      <div class="px-6 py-4 bg-[#5C1D73] text-white flex items-center justify-between">
+        <h3 class="font-bold text-base">Registrar cambio de turno</h3>
+        <button data-close="modalRecord" class="text-purple-200 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form id="formRecord" class="p-6 space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div><label for="recFechaSol" class="block text-xs font-semibold text-slate-600 mb-1">Fecha solicitud</label><input type="date" id="recFechaSol" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></div>
+          <div><label for="recFechaServ" class="block text-xs font-semibold text-slate-600 mb-1">Fecha servicio</label><input type="date" id="recFechaServ" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div><label for="recSolicita" class="block text-xs font-semibold text-slate-600 mb-1">Solicita (-1)</label><select id="recSolicita" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"></select></div>
+          <div><label for="recHace" class="block text-xs font-semibold text-slate-600 mb-1">Hace servicio (+1)</label><select id="recHace" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"></select></div>
+        </div>
+        <div><label for="recEstado" class="block text-xs font-semibold text-slate-600 mb-1">Estado</label><select id="recEstado" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"><option value="Realizado">Realizado</option><option value="Pendiente">Pendiente</option><option value="Cancelado">Cancelado</option><option value="No contabiliza">No contabiliza</option></select></div>
+        <div><label for="recObs" class="block text-xs font-semibold text-slate-600 mb-1">Observaciones</label><textarea id="recObs" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></textarea></div>
+        <div class="flex justify-end gap-2">
+          <button type="button" data-close="modalRecord" class="px-4 py-2 rounded-xl border border-slate-200 text-sm">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-[#5C1D73] text-white text-sm font-semibold">Guardar cambio</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modalRecord2026" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden">
+      <div class="px-6 py-4 bg-amber-600 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base">Añadir petición de 2026</h3>
+        <button data-close="modalRecord2026" class="text-amber-100 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form id="formRecord2026" class="p-6 space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div><label for="rec26FechaSol" class="block text-xs font-semibold text-slate-600 mb-1">Fecha solicitud</label><input type="date" id="rec26FechaSol" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></div>
+          <div><label for="rec26FechaServ" class="block text-xs font-semibold text-slate-600 mb-1">Fecha servicio</label><input type="date" id="rec26FechaServ" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div><label for="rec26Solicita" class="block text-xs font-semibold text-slate-600 mb-1">Solicita</label><select id="rec26Solicita" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"></select></div>
+          <div><label for="rec26Hace" class="block text-xs font-semibold text-slate-600 mb-1">Hace servicio</label><select id="rec26Hace" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"></select></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div><label for="rec26Estado" class="block text-xs font-semibold text-slate-600 mb-1">Estado</label><select id="rec26Estado" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"><option value="Pendiente">Pendiente</option><option value="Realizado">Realizado</option><option value="Cancelado">Cancelado</option><option value="No contabiliza">No contabiliza</option></select></div>
+          <div><label for="rec26Obs" class="block text-xs font-semibold text-slate-600 mb-1">Observaciones</label><input type="text" id="rec26Obs" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></div>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" data-close="modalRecord2026" class="px-4 py-2 rounded-xl border border-slate-200 text-sm">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 text-white text-sm font-semibold">Guardar petición</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modalAddAgent" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden">
+      <div class="px-6 py-4 bg-[#5C1D73] text-white flex items-center justify-between">
+        <h3 class="font-bold text-base">Añadir nuevo agente</h3>
+        <button data-close="modalAddAgent" class="text-purple-200 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form id="formAddAgent" class="p-6 space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div><label for="newAgentName" class="block text-xs font-semibold text-slate-600 mb-1">Nombre completo</label><input type="text" id="newAgentName" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></div>
+          <div><label for="newAgentResidencia" class="block text-xs font-semibold text-slate-600 mb-1">Residencia</label><select id="newAgentResidencia" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"></select></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div><label for="newAgentStartDate" class="block text-xs font-semibold text-slate-600 mb-1">Fecha de incorporación</label><input type="date" id="newAgentStartDate" value="2027-01-01" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></div>
+          <div><label for="newAgentStartTurn" class="block text-xs font-semibold text-slate-600 mb-1">Turno inicial</label><input type="text" id="newAgentStartTurn" maxlength="6" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm uppercase"></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div><label for="newAgentInitial" class="block text-xs font-semibold text-slate-600 mb-1">Saldo 2026</label><input type="number" step="1" id="newAgentInitial" value="0" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></div>
+          <div><label for="newAgentInitial2027" class="block text-xs font-semibold text-slate-600 mb-1">Saldo 2027</label><input type="number" step="1" id="newAgentInitial2027" value="0" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></div>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" data-close="modalAddAgent" class="px-4 py-2 rounded-xl border border-slate-200 text-sm">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-[#5C1D73] text-white text-sm font-semibold">Añadir agente</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modalAddResidencia" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
+      <div class="px-6 py-4 bg-[#5C1D73] text-white flex items-center justify-between">
+        <h3 class="font-bold text-base">Añadir residencia</h3>
+        <button data-close="modalAddResidencia" class="text-purple-200 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form id="formAddResidencia" class="p-6 space-y-4">
+        <div><label for="newResidenciaName" class="block text-xs font-semibold text-slate-600 mb-1">Nombre</label><input type="text" id="newResidenciaName" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></div>
+        <div><label for="newResidenciaCycleLen" class="block text-xs font-semibold text-slate-600 mb-1">Duración ciclo (días)</label><input type="number" min="1" max="60" id="newResidenciaCycleLen" value="21" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></div>
+        <div class="flex justify-end gap-2">
+          <button type="button" data-close="modalAddResidencia" class="px-4 py-2 rounded-xl border border-slate-200 text-sm">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-[#5C1D73] text-white text-sm font-semibold">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modalConfirmDeleteAgent" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
+      <div class="px-6 py-4 bg-[#991B1B] text-white flex items-center justify-between">
+        <h3 class="font-bold text-base">Eliminar agente</h3>
+        <button data-close="modalConfirmDeleteAgent" class="text-red-200 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-6 space-y-4">
+        <p id="deleteAgentMessage" class="text-sm text-slate-700"></p>
+        <div class="flex justify-end gap-2">
+          <button type="button" data-close="modalConfirmDeleteAgent" class="px-4 py-2 rounded-xl border border-slate-200 text-sm">Cancelar</button>
+          <button type="button" id="btnConfirmDeleteAgent" class="px-4 py-2 rounded-xl bg-[#991B1B] text-white text-sm font-semibold">Sí, eliminar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modalAgents" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 bg-[#5C1D73] text-white flex items-center justify-between">
+        <h3 class="font-bold text-base">Gestionar agentes y saldos</h3>
+        <button data-close="modalAgents" class="text-purple-200 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div id="agentsEditorList" class="p-6 space-y-3 overflow-y-auto flex-1"></div>
+      <div class="px-6 py-4 bg-slate-50 border-t flex flex-wrap items-center justify-between gap-2">
+        <button type="button" id="btnAddAgentFromManager" class="px-3.5 py-2 rounded-xl bg-[#722B8C] text-white text-sm font-semibold">+ Añadir agente</button>
+        <div class="flex gap-2">
+          <button type="button" data-close="modalAgents" class="px-4 py-2 rounded-xl border border-slate-200 text-sm">Cancelar</button>
+          <button type="button" id="btnSaveAgents" class="px-4 py-2 rounded-xl bg-[#5C1D73] text-white text-sm font-semibold">Guardar cambios</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modalConfirmReset" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
+      <div class="px-6 py-4 bg-[#991B1B] text-white flex items-center justify-between">
+        <h3 class="font-bold text-base">Restablecer datos</h3>
+        <button data-close="modalConfirmReset" class="text-red-200 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-6 space-y-4">
+        <p class="text-sm text-slate-700">Esto borrará los datos guardados en este navegador y restaurará el estado inicial vacío.</p>
+        <div class="flex justify-end gap-2">
+          <button type="button" data-close="modalConfirmReset" class="px-4 py-2 rounded-xl border border-slate-200 text-sm">Cancelar</button>
+          <button type="button" id="btnConfirmReset" class="px-4 py-2 rounded-xl bg-[#991B1B] text-white text-sm font-semibold">Sí, restablecer</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modalSeries21" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 bg-[#5C1D73] text-white flex items-center justify-between">
+        <div>
+          <h3 id="seriesModalTitle" class="font-bold text-base">Serie de turnos</h3>
+          <p id="seriesModalSubtitle" class="text-xs text-purple-100"></p>
+        </div>
+        <button data-close="modalSeries21" class="text-purple-200 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form id="formSeries21" class="p-6 space-y-5 overflow-y-auto flex-1">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div><label for="seriesAgent" class="block text-xs font-semibold text-slate-600 mb-1">Agente</label><select id="seriesAgent" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"></select></div>
+          <div><label for="seriesStartDate" class="block text-xs font-semibold text-slate-600 mb-1">Fecha inicio</label><input type="date" id="seriesStartDate" value="2027-01-01" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></div>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <span id="seriesCycleLabel" class="text-xs font-semibold text-[#5C1D73]">Turnos</span>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" id="btnFillOfficialSeries" class="px-2.5 py-1 rounded-lg bg-[#5C1D73] text-white text-xs font-semibold">Cargar 21</button>
+              <button type="button" id="btnFillMostolesSeries" class="hidden px-2.5 py-1 rounded-lg bg-[#722B8C] text-white text-xs font-semibold">Cargar Móstoles</button>
+              <button type="button" id="btnFillSampleSeries" class="px-2.5 py-1 rounded-lg bg-purple-50 text-[#5C1D73] text-xs font-semibold">Ejemplo M/T/N/L</button>
+              <button type="button" id="btnClearSeries" class="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 text-xs font-semibold">Limpiar</button>
+            </div>
+          </div>
+          <div id="series21Inputs" class="grid grid-cols-3 sm:grid-cols-7 gap-2"></div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
+          <button type="button" id="btnDeleteAgentSeries" class="px-3 py-2 rounded-xl text-xs font-semibold text-red-600 border border-red-100">Eliminar serie</button>
+          <div class="flex gap-2">
+            <button type="button" data-close="modalSeries21" class="px-4 py-2 rounded-xl border border-slate-200 text-sm">Cancelar</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-[#5C1D73] text-white text-sm font-semibold">Aplicar a todo 2027</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modalCell" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full overflow-hidden">
+      <div class="px-5 py-3.5 bg-[#5C1D73] text-white flex items-center justify-between">
+        <h3 class="font-bold text-sm">Editar turno / nota</h3>
+        <button data-close="modalCell" class="text-purple-200 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form id="formCell" class="p-5 space-y-4">
+        <p id="cellInfo" class="text-xs text-slate-500 font-medium"></p>
+        <input type="text" id="cellValue" maxlength="10" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" class="quick-cell px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-semibold" data-val="M">M</button>
+          <button type="button" class="quick-cell px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-semibold" data-val="T">T</button>
+          <button type="button" class="quick-cell px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-semibold" data-val="N">N</button>
+          <button type="button" class="quick-cell px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-semibold" data-val="L">L</button>
+          <button type="button" class="quick-cell px-2.5 py-1 rounded-lg bg-red-50 text-red-700 text-xs font-semibold" data-val="">Borrar</button>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" data-close="modalCell" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs">Cancelar</button>
+          <button type="submit" class="px-4 py-1.5 rounded-xl bg-[#5C1D73] text-white text-xs font-semibold">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modalPin" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full overflow-hidden">
+      <div class="px-5 py-3.5 bg-[#5C1D73] text-white flex items-center justify-between">
+        <h3 id="pinModalTitle" class="font-bold text-sm">Activar modo edición</h3>
+        <button data-close="modalPin" class="text-purple-200 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form id="formPin" class="p-5 space-y-4">
+        <p id="pinModalDesc" class="text-xs text-slate-500">PIN por defecto: <strong>2027</strong>.</p>
+        <input type="password" id="pinInput" required minlength="4" maxlength="12" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+        <div class="flex justify-end gap-2">
+          <button type="button" data-close="modalPin" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs">Cancelar</button>
+          <button type="submit" id="pinSubmitBtn" class="px-4 py-1.5 rounded-xl bg-[#5C1D73] text-white text-xs font-semibold">Desbloquear</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'rueda_2027_state_v1';
+    const PIN_STORAGE_KEY = 'rueda_2027_admin_pin_v1';
+    const CLOUD_CONFIG_KEY = 'rueda_2027_cloud_cfg_v1';
+    const DEFAULT_PIN = '2027';
+
+    let isEditMode = true;
+    let pinModalMode = 'unlock';
+
+    function getCloudConfig() {
+      try {
+        return JSON.parse(localStorage.getItem(CLOUD_CONFIG_KEY) || 'null') || { url: '', anonKey: '', docId: 'rueda_2027' };
+      } catch (e) {
+        return { url: '', anonKey: '', docId: 'rueda_2027' };
+      }
+    }
+
+    function setCloudConfig(cfg) {
+      try {
+        localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify(cfg));
+      } catch (e) {}
+    }
+
+    async function pushStateToCloud(serializedPayload) {
+      const cfg = getCloudConfig();
+      if (!cfg.url || !cfg.anonKey) return false;
+      const endpoint = `${cfg.url.replace(/\/+$/, '')}/rest/v1/rueda_state`;
+      const body = [{ id: cfg.docId || 'rueda_2027', payload: JSON.parse(serializedPayload), updated_at: new Date().toISOString() }];
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': cfg.anonKey,
+          'Authorization': `Bearer ${cfg.anonKey}`,
+          'Prefer': 'resolution=merge-duplicates'
+        },
+        body: JSON.stringify(body)
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return true;
+    }
+
+    function getAdminPin() {
+      try { return localStorage.getItem(PIN_STORAGE_KEY) || DEFAULT_PIN; } catch (e) { return DEFAULT_PIN; }
+    }
+    function setAdminPin(newPin) {
+      try { localStorage.setItem(PIN_STORAGE_KEY, String(newPin)); } catch (e) {}
+    }
+    function applyEditModeUI() {
+      document.body.classList.toggle('readonly-mode', !isEditMode);
+      const btn = document.getElementById('btnToggleEditMode');
+      if (btn) btn.textContent = isEditMode ? 'Edición activa · Bloquear' : 'Modo consulta · Activar edición';
+    }
+    function requireEditMode() {
+      if (isEditMode) return true;
+      pinModalMode = 'unlock';
+      document.getElementById('pinModalTitle').textContent = 'Activar modo edición';
+      document.getElementById('pinModalDesc').innerHTML = 'Introduce el PIN (por defecto: <strong>2027</strong>).';
+      document.getElementById('pinSubmitBtn').textContent = 'Desbloquear';
+      document.getElementById('pinInput').value = '';
+      openModal('modalPin');
+      return false;
+    }
+
+    const DEFAULT_RESIDENCES = [
+      { id: 'atocha', name: 'Atocha', cycleLength: 21, fixedCycle21: true, cyclePattern: ['1','2','3','D','D','6','7','8','D','D','11','12','13','14','D','16','17','18','19','D','D'] },
+      { id: 'mostoles', name: 'Móstoles', cycleLength: 9, fixedCycle21: false, fixedCycleLength: 9, cyclePattern: ['1','2','3','4','5','8','D','D','D'] }
+    ];
+    const RULES = [
+      { title: '1. Canal de peticiones', desc: 'Todas las peticiones de cambio deben hacerse a través del grupo de WhatsApp.' },
+      { title: '2. Límite negativo', desc: 'Máximo de días en negativo permitido: 4 días (-4).' },
+      { title: '3. Plazo de devolución', desc: 'Tiempo máximo de devolución: 4 meses.' },
+      { title: '4. Asignación', desc: 'Se asigna a quien lo pida primero o a quien tenga el máximo negativo.' },
+      { title: '5. Vacaciones', desc: 'Prohibido hacer cambios de turno durante vacaciones.' },
+      { title: '6. Incumplimientos', desc: 'No fallar a ningún turno aceptado.' },
+      { title: '7. Movilidad / Jubilación', desc: 'Saldar deuda lo antes posible.' },
+      { title: '8. Notificación', desc: 'Confirmación cuando la oficina notifique los nuevos turnos.' }
+    ];
+    const MONTHS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+    const DAY_LETTERS = ['D','L','M','X','J','V','S'];
+    const OFFICIAL_SERIES_21 = ['1','2','3','D','D','6','7','8','D','D','11','12','13','14','D','16','17','18','19','D','D'];
+    const MOSTOLES_SERIES_9 = ['1','2','3','4','5','8','D','D','D'];
+
+    function detectMobileBrowser() {
+      const uaDataMobile = navigator.userAgentData && navigator.userAgentData.mobile;
+      const uaMobile = /Android|iPhone|iPad|iPod|Mobile|Opera Mini|IEMobile/i.test(navigator.userAgent || '');
+      const narrowViewport = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
+      return Boolean(uaDataMobile || uaMobile || narrowViewport);
+    }
+    function applyMobileLayout() {
+      const isMobile = detectMobileBrowser();
+      document.body.classList.toggle('is-mobile', isMobile);
+    }
+
+    function buildSeriesFromTurn(turnToken, baseSeries = OFFICIAL_SERIES_21) {
+      const token = String(turnToken || '').trim().toUpperCase();
+      if (!token) return null;
+      const idx = baseSeries.indexOf(token);
+      if (idx === -1) return null;
+      return baseSeries.slice(idx).concat(baseSeries.slice(0, idx));
+    }
+    function getResidenceCycleLength(res) {
+      if (!res) return 21;
+      if (res.fixedCycle21) return 21;
+      if (res.id === 'mostoles' || res.fixedCycleLength === 9) return 9;
+      return Math.max(1, Math.min(60, Number(res.cycleLength) || 21));
+    }
+    function createEmptyState() {
+      return { residences: DEFAULT_RESIDENCES.map(r => ({ ...r })), agents: [], records: [], records2026: [], escalera: {}, series21: {}, deletedSeriesIds: [] };
+    }
+
+    let state = loadState();
+    let balanceChart = null;
+    let activeCellKey = null;
+    let pendingDeleteAgentId = null;
+    let activeSeriesResidenciaId = 'atocha';
+    const syncChannel = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('rueda_2027_sync_v1') : null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.agents)) {
+            return {
+              residences: Array.isArray(parsed.residences) && parsed.residences.length ? parsed.residences : DEFAULT_RESIDENCES.map(r => ({ ...r })),
+              agents: parsed.agents,
+              records: Array.isArray(parsed.records) ? parsed.records : [],
+              records2026: Array.isArray(parsed.records2026) ? parsed.records2026 : [],
+              escalera: parsed.escalera || {},
+              series21: parsed.series21 || {},
+              deletedSeriesIds: Array.isArray(parsed.deletedSeriesIds) ? parsed.deletedSeriesIds : []
+            };
+          }
+        }
+      } catch (e) {}
+      return createEmptyState();
+    }
+
+    function saveState() {
+      if (saveState._raf) return;
+      saveState._raf = requestAnimationFrame(() => {
+        saveState._raf = null;
+        try {
+          const serialized = JSON.stringify(state);
+          localStorage.setItem(STORAGE_KEY, serialized);
+          if (syncChannel) syncChannel.postMessage({ type: 'state_update', payload: serialized });
+          pushStateToCloud(serialized).catch(() => {});
+        } catch (e) {}
+      });
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function getAgentName(id) { return (state.agents.find(a => a.id === Number(id)) || { name: 'Desconocido' }).name; }
+    function getResidenciaById(id) { return state.residences.find(r => r.id === id) || state.residences[0]; }
+    function shortName(fullName) {
+      const parts = String(fullName || '').trim().split(/\s+/);
+      return parts.length <= 2 ? fullName : `${parts[0]} ${parts[1]}`;
+    }
+    function escapeHtml(str) { return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m])); }
+    function formatDateEs(iso) { if (!iso) return '—'; const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; }
+
+    function calculateStats() {
+      const stats = {};
+      state.agents.forEach(a => {
+        const s26 = Number(a.initial) || 0, s27 = Number(a.initial2027) || 0;
+        stats[a.id] = { id: a.id, name: a.name, initial: s26, initial2027: s27, done: 0, requested: 0, net: s26 + s27, monthly: Array(12).fill(0) };
+      });
+      let totalDoneRecords = 0;
+      state.records.forEach(r => {
+        if (r.estado !== 'Realizado') return;
+        totalDoneRecords++;
+        const m = r.fechaServicio ? new Date(r.fechaServicio + 'T00:00:00').getMonth() : -1;
+        if (stats[r.haceId]) { stats[r.haceId].done++; stats[r.haceId].net++; if (m >= 0) stats[r.haceId].monthly[m]++; }
+        if (stats[r.solicitaId]) { stats[r.solicitaId].requested++; stats[r.solicitaId].net--; if (m >= 0) stats[r.solicitaId].monthly[m]--; }
+      });
+      return { stats, totalDoneRecords };
+    }
+
+    function getEstadoBadge(net) {
+      if (net >= 0) return { label: net > 0 ? 'A favor' : 'Al día', cls: 'bg-[#DCFCE7] text-[#166534]' };
+      if (net >= -4) return { label: 'En negativo', cls: 'bg-[#FEF3C7] text-[#92400E]' };
+      return { label: 'Límite superado', cls: 'bg-[#FEE2E2] text-[#991B1B]' };
+    }
+
+    function renderBalanceAnual() {
+      const { stats, totalDoneRecords } = calculateStats();
+      const tbody = document.getElementById('balanceAnualBody');
+      tbody.innerHTML = '';
+      let overLimit = 0, globalBal = 0;
+      const labels = [], vals = [], cols = [];
+      state.agents.forEach(a => {
+        const s = stats[a.id];
+        if (s.net < -4) overLimit++;
+        globalBal += s.net;
+        const badge = getEstadoBadge(s.net);
+        labels.push(shortName(a.name));
+        vals.push(s.net);
+        cols.push(s.net >= 0 ? '#166534' : (s.net >= -4 ? '#D97706' : '#991B1B'));
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="px-5 py-3 font-medium text-[#5C1D73]">${escapeHtml(a.name)}</td>
+          <td class="px-3 py-3 text-center"><input type="number" step="1" value="${s.initial}" data-init-id="${a.id}" ${isEditMode ? '' : 'disabled'} class="w-20 text-center px-2 py-1 rounded-lg border border-slate-200 text-sm"></td>
+          <td class="px-3 py-3 text-center"><input type="number" step="1" value="${s.initial2027}" data-init27-id="${a.id}" ${isEditMode ? '' : 'disabled'} class="w-20 text-center px-2 py-1 rounded-lg border border-slate-200 text-sm"></td>
+          <td class="px-3 py-3 text-center font-semibold text-[#166534]">${s.done > 0 ? '+' + s.done : '0'}</td>
+          <td class="px-3 py-3 text-center font-semibold text-[#991B1B]">${s.requested > 0 ? '-' + s.requested : '0'}</td>
+          <td class="px-3 py-3 text-center font-bold text-[#5C1D73]">${s.net > 0 ? '+' + s.net : s.net}</td>
+          <td class="px-5 py-3 text-center"><span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${badge.cls}">${badge.label}</span></td>
+          <td class="px-4 py-3 text-right" data-edit-only="true"><button data-del-agent-id="${a.id}" class="text-xs text-red-600 font-semibold px-2 py-1 rounded hover:bg-red-50">Eliminar</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+      tbody.querySelectorAll('input[data-init-id]').forEach(inp => inp.addEventListener('change', e => { const a = state.agents.find(x => x.id === Number(e.target.dataset.initId)); if (a) { a.initial = Number(e.target.value) || 0; saveState(); renderAll(); } }));
+      tbody.querySelectorAll('input[data-init27-id]').forEach(inp => inp.addEventListener('change', e => { const a = state.agents.find(x => x.id === Number(e.target.dataset.init27Id)); if (a) { a.initial2027 = Number(e.target.value) || 0; saveState(); renderAll(); } }));
+      tbody.querySelectorAll('button[data-del-agent-id]').forEach(btn => btn.addEventListener('click', e => requestDeleteAgent(Number(e.target.dataset.delAgentId))));
+      document.getElementById('kpiTotalAgentes').textContent = state.agents.length;
+      document.getElementById('kpiCambiosRealizados').textContent = totalDoneRecords;
+      document.getElementById('kpiLimiteSuperado').textContent = overLimit;
+      document.getElementById('kpiSaldoGlobal').textContent = globalBal > 0 ? `+${globalBal}` : `${globalBal}`;
+      const canvas = document.getElementById('balanceChart');
+      if (canvas) {
+        if (balanceChart) { balanceChart.data.labels = labels; balanceChart.data.datasets[0].data = vals; balanceChart.data.datasets[0].backgroundColor = cols; balanceChart.update('none'); }
+        else balanceChart = new Chart(canvas.getContext('2d'), { type: 'bar', data: { labels, datasets: [{ label: 'Balance neto', data: vals, backgroundColor: cols, borderRadius: 6, maxBarThickness: 28 }] }, options: { responsive: true, maintainAspectRatio: false, animation: false, indexAxis: 'y', plugins: { legend: { display: false } } } });
+      }
+    }
+
+    function renderHistorico() {
+      const search = document.getElementById('filterSearch').value.toLowerCase().trim();
+      const agentFilter = document.getElementById('filterAgent').value;
+      const statusFilter = document.getElementById('filterStatus').value;
+      const tbody = document.getElementById('historicoBody');
+      tbody.innerHTML = '';
+      const filtered = state.records.filter(r => {
+        const s = getAgentName(r.solicitaId).toLowerCase(), h = getAgentName(r.haceId).toLowerCase(), o = (r.obs || '').toLowerCase();
+        if (search && !s.includes(search) && !h.includes(search) && !o.includes(search)) return false;
+        if (agentFilter && String(r.solicitaId) !== agentFilter && String(r.haceId) !== agentFilter) return false;
+        if (statusFilter && r.estado !== statusFilter) return false;
+        return true;
+      });
+      if (!filtered.length) tbody.innerHTML = `<tr><td colspan="8" class="px-6 py-8 text-center text-slate-400">Sin cambios registrados.</td></tr>`;
+      filtered.forEach(r => {
+        const m = r.fechaServicio ? new Date(r.fechaServicio + 'T00:00:00').getMonth() : -1;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="px-4 py-3">${formatDateEs(r.fechaSolicitud)}</td>
+          <td class="px-4 py-3 font-medium text-[#5C1D73]">${formatDateEs(r.fechaServicio)}</td>
+          <td class="px-4 py-3 text-slate-500">${m >= 0 ? MONTHS[m] : '—'}</td>
+          <td class="px-4 py-3 text-[#991B1B] font-medium">${escapeHtml(getAgentName(r.solicitaId))}</td>
+          <td class="px-4 py-3 text-[#166534] font-medium">${escapeHtml(getAgentName(r.haceId))}</td>
+          <td class="px-4 py-3 text-center"><select data-status-id="${r.id}" ${isEditMode ? '' : 'disabled'} class="px-2 py-1 rounded-lg border text-xs bg-white"><option value="Realizado" ${r.estado==='Realizado'?'selected':''}>Realizado</option><option value="Pendiente" ${r.estado==='Pendiente'?'selected':''}>Pendiente</option><option value="Cancelado" ${r.estado==='Cancelado'?'selected':''}>Cancelado</option><option value="No contabiliza" ${r.estado==='No contabiliza'?'selected':''}>No contabiliza</option></select></td>
+          <td class="px-4 py-3 text-slate-600 max-w-xs truncate">${escapeHtml(r.obs || '—')}</td>
+          <td class="px-4 py-3 text-right" data-edit-only="true"><button data-del-id="${r.id}" class="text-xs text-red-600 font-semibold">Eliminar</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+      tbody.querySelectorAll('select[data-status-id]').forEach(s => s.addEventListener('change', e => { const r = state.records.find(x => x.id === e.target.dataset.statusId); if (r) { r.estado = e.target.value; saveState(); renderAll(); } }));
+      tbody.querySelectorAll('button[data-del-id]').forEach(b => b.addEventListener('click', e => { state.records = state.records.filter(x => x.id !== e.target.dataset.delId); saveState(); renderAll(); }));
+      renderHistorico2026();
+    }
+
+    function renderHistorico2026() {
+      const tbody = document.getElementById('historico2026Body');
+      tbody.innerHTML = '';
+      if (!state.records2026.length) tbody.innerHTML = `<tr><td colspan="7" class="px-6 py-6 text-center text-slate-400">Sin peticiones de 2026.</td></tr>`;
+      state.records2026.forEach(r => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td class="px-4 py-3">${formatDateEs(r.fechaSolicitud)}</td><td class="px-4 py-3">${r.fechaServicio ? formatDateEs(r.fechaServicio) : '—'}</td><td class="px-4 py-3 font-medium">${escapeHtml(getAgentName(r.solicitaId))}</td><td class="px-4 py-3">${r.haceId ? escapeHtml(getAgentName(r.haceId)) : '—'}</td><td class="px-4 py-3 text-center">${escapeHtml(r.estado || '—')}</td><td class="px-4 py-3">${escapeHtml(r.obs || '—')}</td><td class="px-4 py-3 text-right" data-edit-only="true"><button data-del26-id="${r.id}" class="text-xs text-red-600 font-semibold">Eliminar</button></td>`;
+        tbody.appendChild(tr);
+      });
+      tbody.querySelectorAll('button[data-del26-id]').forEach(b => b.addEventListener('click', e => { state.records2026 = state.records2026.filter(x => x.id !== e.target.dataset.del26Id); saveState(); renderHistorico2026(); }));
+    }
+
+    function renderBalanceMensual() {
+      const { stats } = calculateStats();
+      const tbody = document.getElementById('balanceMensualBody');
+      tbody.innerHTML = '';
+      state.agents.forEach(a => {
+        const s = stats[a.id];
+        const total = s.monthly.reduce((acc, v) => acc + v, 0);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td class="px-4 py-2.5 text-left font-medium text-[#5C1D73] sticky left-0 bg-white z-10 border-r">${escapeHtml(a.name)}</td>` + s.monthly.map(v => `<td class="px-2.5 py-2.5">${v > 0 ? '+' + v : v}</td>`).join('') + `<td class="px-4 py-2.5 font-bold bg-[#F4F1F8]">${total > 0 ? '+' + total : total}</td>`;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function getEscaleraCellValue(agentId, year, monthIdx, day) {
+      const iso = `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const key = `${iso}_${agentId}`;
+      if (Object.prototype.hasOwnProperty.call(state.escalera, key)) return { value: state.escalera[key], source: 'manual' };
+      const agent = state.agents.find(a => a.id === Number(agentId));
+      const res = getResidenciaById(agent ? agent.residenciaId : 'atocha');
+      const cfg = state.series21 && state.series21[agentId];
+      if (cfg && Array.isArray(cfg.pattern) && cfg.pattern.length > 0) {
+        const diff = Math.floor((Date.UTC(year, monthIdx, day) - Date.parse((cfg.startDate || '2027-01-01') + 'T00:00:00Z')) / 86400000);
+        if (diff >= 0) {
+          const len = res.fixedCycle21 ? 21 : (res.id === 'mostoles' ? 9 : cfg.pattern.length);
+          const val = cfg.pattern[diff % len];
+          if (val) return { value: val, source: 'series' };
+        }
+      }
+      return { value: '', source: 'empty' };
+    }
+
+    function renderEscalera() {
+      const month = Number(document.getElementById('escaleraMonth').value) || 0;
+      const agentFilter = document.getElementById('escaleraAgentFilter').value;
+      const daysInMonth = new Date(2027, month + 1, 0).getDate();
+      const container = document.getElementById('escaleraResidencesContainer');
+      const agentsToShow = agentFilter ? state.agents.filter(a => String(a.id) === agentFilter) : state.agents;
+      const fragment = document.createDocumentFragment();
+      state.residences.forEach(res => {
+        const resAgents = agentsToShow.filter(a => (a.residenciaId || 'atocha') === res.id);
+        if (agentFilter && !resAgents.length) return;
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-2xl shadow-sm border border-purple-200/70 overflow-hidden';
+        let th = `<tr><th class="px-3 py-2 text-left sticky left-0 bg-[#F4F1F8] z-10 min-w-[210px] border-r">Agente</th>`;
+        for (let d = 1; d <= daysInMonth; d++) {
+          const dow = new Date(2027, month, d).getDay();
+          th += `<th class="px-1.5 py-2 border-l min-w-[34px] ${dow===0||dow===6?'bg-slate-200/80':''}"><div class="text-[10px]">${DAY_LETTERS[dow]}</div><div class="font-bold">${d}</div></th>`;
+        }
+        th += `</tr>`;
+        let rows = resAgents.length ? resAgents.map(a => {
+          let rHtml = `<td class="px-3 py-2 text-left font-medium text-[#5C1D73] sticky left-0 bg-white z-10 border-r whitespace-nowrap">${escapeHtml(a.name)}</td>`;
+          for (let d = 1; d <= daysInMonth; d++) {
+            const iso = `2027-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+            const key = `${iso}_${a.id}`;
+            const cell = getEscaleraCellValue(a.id, 2027, month, d);
+            const cls = cell.source === 'manual' && cell.value ? 'bg-[#DCFCE7] text-[#166534] font-bold' : (cell.source === 'series' && cell.value ? 'bg-purple-100/80 text-[#5C1D73] font-semibold' : '');
+            rHtml += `<td data-cell-key="${key}" data-agent-id="${a.id}" data-date="${d} de ${MONTHS[month]} de 2027" class="border-l py-2 px-1 cursor-pointer ${cls}">${escapeHtml(cell.value)}</td>`;
+          }
+          return `<tr>${rHtml}</tr>`;
+        }).join('') : `<tr><td colspan="${daysInMonth+1}" class="px-4 py-6 text-center text-slate-400 text-xs">Sin agentes</td></tr>`;
+        card.innerHTML = `<div class="px-5 py-3 bg-[#F4F1F8] border-b flex justify-between"><h3 class="text-sm font-bold text-[#5C1D73]">Residencia: ${escapeHtml(res.name)}</h3><span class="text-xs text-slate-500">${resAgents.length} agente(s)</span></div><div class="overflow-x-auto table-scroll"><table class="w-full text-xs text-center border-collapse"><thead class="bg-[#F4F1F8] text-[#5C1D73]">${th}</thead><tbody class="divide-y">${rows}</tbody></table></div>`;
+        fragment.appendChild(card);
+      });
+      container.innerHTML = '';
+      container.appendChild(fragment);
+      if (!container.dataset.bound) {
+        container.dataset.bound = '1';
+        container.addEventListener('click', e => {
+          const td = e.target.closest('td[data-cell-key]');
+          if (!td || !isEditMode) return;
+          activeCellKey = td.dataset.cellKey;
+          const agentId = Number(td.dataset.agentId);
+          const [iso] = activeCellKey.split('_');
+          const [y, m, d] = iso.split('-').map(Number);
+          document.getElementById('cellInfo').textContent = `${getAgentName(agentId)} — ${td.dataset.date}`;
+          document.getElementById('cellValue').value = getEscaleraCellValue(agentId, y, m - 1, d).value || '';
+          openModal('modalCell');
+        });
+      }
+    }
+
+    function renderReglas() {
+      document.getElementById('reglasGrid').innerHTML = RULES.map(r => `<div class="bg-white rounded-2xl shadow-sm border p-5 flex gap-4"><div class="w-10 h-10 rounded-xl bg-[#F4F1F8] text-[#5C1D73] flex items-center justify-center font-bold">${r.title.split('.')[0]}</div><div><h3 class="font-bold text-[#5C1D73] text-sm">${r.title.replace(/^\d+\.\s*/, '')}</h3><p class="text-sm text-slate-600 mt-1">${r.desc}</p></div></div>`).join('');
+    }
+
+    function populateResidenciaSelects() {
+      const el = document.getElementById('newAgentResidencia');
+      if (el) el.innerHTML = state.residences.map(r => `<option value="${r.id}">${escapeHtml(r.name)}</option>`).join('');
+    }
+
+    function populateAgentSelects() {
+      populateResidenciaSelects();
+      const opts = state.agents.map(a => `<option value="${a.id}">${escapeHtml(a.name)}</option>`).join('');
+      ['filterAgent', 'escaleraAgentFilter'].forEach(id => { const el = document.getElementById(id); const prev = el.value; el.innerHTML = `<option value="">Todos los agentes</option>` + opts; el.value = prev; });
+      document.getElementById('seriesAgent').innerHTML = opts;
+      document.getElementById('recSolicita').innerHTML = opts;
+      document.getElementById('recHace').innerHTML = opts;
+      document.getElementById('rec26Solicita').innerHTML = opts;
+      document.getElementById('rec26Hace').innerHTML = `<option value="">Sin asignar</option>` + opts;
+    }
+
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+    function requestDeleteAgent(agentId) {
+      const agent = state.agents.find(a => a.id === Number(agentId));
+      if (!agent) return;
+      pendingDeleteAgentId = agent.id;
+      document.getElementById('deleteAgentMessage').innerHTML = `¿Seguro que deseas eliminar a <strong>${escapeHtml(agent.name)}</strong>?`;
+      openModal('modalConfirmDeleteAgent');
+    }
+
+    function confirmDeleteAgent() {
+      if (pendingDeleteAgentId == null) return;
+      const id = pendingDeleteAgentId;
+      pendingDeleteAgentId = null;
+      state.agents = state.agents.filter(a => a.id !== id);
+      state.records = state.records.filter(r => r.solicitaId !== id && r.haceId !== id);
+      state.records2026 = state.records2026.filter(r => r.solicitaId !== id && r.haceId !== id);
+      if (state.series21) delete state.series21[id];
+      saveState();
+      renderAll();
+      closeModal('modalConfirmDeleteAgent');
+      showToast('Agente eliminado');
+    }
+
+    function addNewAgent(name, initial, residenciaId, startDate, startTurn, initial2027) {
+      const newId = state.agents.reduce((m, a) => Math.max(m, Number(a.id) || 0), 0) + 1;
+      state.agents.push({ id: newId, name: name.trim(), initial: Number(initial) || 0, initial2027: Number(initial2027) || 0, residenciaId: residenciaId || 'atocha' });
+      const turn = String(startTurn || '').trim().toUpperCase();
+      if (turn) {
+        const res = getResidenciaById(residenciaId || 'atocha');
+        const len = getResidenceCycleLength(res);
+        const base = res.id === 'mostoles' ? MOSTOLES_SERIES_9 : (res.fixedCycle21 ? OFFICIAL_SERIES_21 : null);
+        const expanded = base ? buildSeriesFromTurn(turn, base) : null;
+        const pattern = expanded ? Array.from({ length: len }, (_, i) => expanded[i % expanded.length]) : Array(len).fill(turn);
+        state.series21[newId] = { startDate: startDate || '2027-01-01', pattern };
+      }
+      saveState();
+      renderAll();
+      showToast(`Agente "${name.trim()}" añadido`);
+    }
+
+    function openSeriesModalForResidencia(residenciaId) {
+      activeSeriesResidenciaId = residenciaId;
+      const res = getResidenciaById(residenciaId);
+      const len = getResidenceCycleLength(res);
+      document.getElementById('seriesModalTitle').textContent = `Serie de turnos — ${res.name}`;
+      document.getElementById('seriesCycleLabel').textContent = `Turnos (1 a ${len})`;
+      const agents = state.agents.filter(a => (a.residenciaId || 'atocha') === res.id);
+      const list = agents.length ? agents : state.agents;
+      if (!list.length) { showToast('Añade primero un agente'); return; }
+      const sel = document.getElementById('seriesAgent');
+      sel.innerHTML = list.map(a => `<option value="${a.id}">${escapeHtml(a.name)}</option>`).join('');
+      const box = document.getElementById('series21Inputs');
+      const load = (agentId) => {
+        const cfg = state.series21[agentId] || { startDate: '2027-01-01', pattern: [] };
+        document.getElementById('seriesStartDate').value = cfg.startDate || '2027-01-01';
+        box.innerHTML = Array.from({ length: len }, (_, i) => `<input type="text" id="s21_${i}" maxlength="6" value="${escapeHtml((cfg.pattern && cfg.pattern[i]) || '')}" class="px-1.5 py-1.5 rounded-lg border text-xs text-center font-semibold uppercase">`).join('');
+      };
+      sel.onchange = () => load(Number(sel.value));
+      load(Number(sel.value));
+      openModal('modalSeries21');
+    }
+
+    function openAgentsEditor() {
+      const list = document.getElementById('agentsEditorList');
+      list.innerHTML = state.agents.map(a => `
+        <div class="grid grid-cols-12 gap-2 items-end">
+          <div class="col-span-12 sm:col-span-4"><input type="text" data-edit-name="${a.id}" value="${escapeHtml(a.name)}" class="w-full px-3 py-1.5 rounded-xl border text-sm"></div>
+          <div class="col-span-5 sm:col-span-3"><select data-edit-res="${a.id}" class="w-full px-2 py-1.5 rounded-xl border text-xs bg-white">${state.residences.map(r => `<option value="${r.id}" ${(a.residenciaId||'atocha')===r.id?'selected':''}>${escapeHtml(r.name)}</option>`).join('')}</select></div>
+          <div class="col-span-2 sm:col-span-1"><input type="number" data-edit-init="${a.id}" value="${a.initial||0}" class="w-full px-1.5 py-1.5 rounded-xl border text-xs text-center"></div>
+          <div class="col-span-2 sm:col-span-2"><input type="number" data-edit-init27="${a.id}" value="${a.initial2027||0}" class="w-full px-1.5 py-1.5 rounded-xl border text-xs text-center"></div>
+          <div class="col-span-3 sm:col-span-2"><button type="button" data-manager-del="${a.id}" class="w-full px-2 py-1.5 rounded-xl text-xs font-semibold text-red-600 border border-red-100">Eliminar</button></div>
+        </div>
+      `).join('');
+      list.querySelectorAll('button[data-manager-del]').forEach(b => b.addEventListener('click', e => { closeModal('modalAgents'); requestDeleteAgent(Number(e.target.dataset.managerDel)); }));
+      openModal('modalAgents');
+    }
+
+    function renderAll() {
+      populateAgentSelects();
+      const tab = document.querySelector('.tab-btn.tab-active')?.dataset.tab || 'balance-anual';
+      if (tab === 'balance-anual') renderBalanceAnual();
+      else if (tab === 'historico') renderHistorico();
+      else if (tab === 'balance-mensual') renderBalanceMensual();
+      else if (tab === 'escalera') renderEscalera();
+    }
+
+    function buildPrintReport({ includeAnual, includeMensual, includeEscalera, monthIdx }) {
+      const { stats } = calculateStats();
+      const chunks = [];
+      if (includeAnual) chunks.push(`<div><h2 class="text-lg font-bold text-[#5C1D73] mb-2">Balance anual — Rueda 2027</h2><table class="w-full text-xs border-collapse border"><thead class="bg-[#F4F1F8]"><tr><th class="p-2 border text-left">Agente</th><th class="p-2 border">2026</th><th class="p-2 border">2027</th><th class="p-2 border">+</th><th class="p-2 border">-</th><th class="p-2 border">Neto</th><th class="p-2 border">Estado</th></tr></thead><tbody>${state.agents.map(a => { const s = stats[a.id]; return `<tr><td class="p-2 border text-left">${escapeHtml(a.name)}</td><td class="p-2 border text-center">${s.initial}</td><td class="p-2 border text-center">${s.initial2027}</td><td class="p-2 border text-center">${s.done}</td><td class="p-2 border text-center">${s.requested}</td><td class="p-2 border text-center font-bold">${s.net}</td><td class="p-2 border text-center">${getEstadoBadge(s.net).label}</td></tr>`; }).join('')}</tbody></table></div>`);
+      if (includeMensual) chunks.push(`<div class="${chunks.length?'print-section-break':''}"><h2 class="text-lg font-bold text-[#5C1D73] mb-2">Balance mensual — Rueda 2027</h2><table class="w-full text-[11px] border-collapse border"><thead class="bg-[#F4F1F8]"><tr><th class="p-1.5 border text-left">Agente</th>${['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'].map(m=>`<th class="p-1.5 border">${m}</th>`).join('')}<th class="p-1.5 border">Total</th></tr></thead><tbody>${state.agents.map(a => { const s = stats[a.id]; return `<tr><td class="p-1.5 border text-left">${escapeHtml(a.name)}</td>${s.monthly.map(v=>`<td class="p-1.5 border text-center">${v}</td>`).join('')}<td class="p-1.5 border text-center font-bold">${s.monthly.reduce((x,y)=>x+y,0)}</td></tr>`; }).join('')}</tbody></table></div>`);
+      if (includeEscalera) {
+        const dCount = new Date(2027, monthIdx + 1, 0).getDate();
+        chunks.push(`<div class="${chunks.length?'print-section-break':''}"><h2 class="text-lg font-bold text-[#5C1D73] mb-2">Escalera 2027 — ${MONTHS[monthIdx]}</h2>${state.residences.map(res => `<h3 class="text-sm font-bold text-[#5C1D73] mb-1">${escapeHtml(res.name)}</h3><table class="w-full text-[10px] border-collapse border mb-4"><thead class="bg-[#F4F1F8]"><tr><th class="p-1 border text-left">Agente</th>${Array.from({length:dCount},(_,i)=>`<th class="p-1 border">${i+1}</th>`).join('')}</tr></thead><tbody>${state.agents.filter(a=>(a.residenciaId||'atocha')===res.id).map(a=>`<tr><td class="p-1 border text-left">${escapeHtml(a.name)}</td>${Array.from({length:dCount},(_,i)=>`<td class="p-1 border text-center">${escapeHtml(getEscaleraCellValue(a.id,2027,monthIdx,i+1).value||'')}</td>`).join('')}</tr>`).join('')}</tbody></table>`).join('')}</div>`);
+      }
+      document.getElementById('printReportContainer').innerHTML = chunks.join('');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const mSel = document.getElementById('escaleraMonth');
+      const pSel = document.getElementById('pdfEscaleraMonth');
+      MONTHS.forEach((m, i) => { mSel.add(new Option(m, i)); pSel.add(new Option(m, i)); });
+      const today = new Date().toISOString().split('T')[0];
+      document.getElementById('recFechaSol').value = today;
+      document.getElementById('recFechaServ').value = '2027-01-15';
+      document.getElementById('rec26FechaSol').value = '2026-12-01';
+
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => {
+        const t = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => { b.classList.toggle('tab-active', b === btn); b.classList.toggle('tab-inactive', b !== btn); });
+        ['balance-anual','historico','balance-mensual','escalera','reglas'].forEach(x => document.getElementById(`tab-${x}`).classList.toggle('hidden', x !== t));
+        if (t === 'balance-anual') { renderBalanceAnual(); if (balanceChart) balanceChart.resize(); }
+        else if (t === 'historico') renderHistorico();
+        else if (t === 'balance-mensual') renderBalanceMensual();
+        else if (t === 'escalera') renderEscalera();
+      }));
+
+      document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.close)));
+
+      document.getElementById('btnOpenCloudModal').addEventListener('click', () => {
+        if (!requireEditMode()) return;
+        const cfg = getCloudConfig();
+        document.getElementById('cloudUrl').value = cfg.url || '';
+        document.getElementById('cloudAnonKey').value = cfg.anonKey || '';
+        document.getElementById('cloudDocId').value = cfg.docId || 'rueda_2027';
+        openModal('modalCloudSync');
+      });
+      document.getElementById('formCloudSync').addEventListener('submit', e => {
+        e.preventDefault();
+        setCloudConfig({
+          url: document.getElementById('cloudUrl').value.trim(),
+          anonKey: document.getElementById('cloudAnonKey').value.trim(),
+          docId: document.getElementById('cloudDocId').value.trim() || 'rueda_2027'
+        });
+        closeModal('modalCloudSync');
+        showToast('Configuración de nube guardada');
+      });
+      document.getElementById('btnCloudPushNow').addEventListener('click', async () => {
+        try {
+          await pushStateToCloud(JSON.stringify(state));
+          showToast('Estado subido a Supabase');
+        } catch (err) {
+          showToast('Error al subir a Supabase');
+        }
+      });
+
+      document.getElementById('btnPrintPdf').addEventListener('click', () => openModal('modalExportPdf'));
+      document.getElementById('formExportPdf').addEventListener('submit', e => {
+        e.preventDefault();
+        buildPrintReport({ includeAnual: document.getElementById('pdfIncludeAnual').checked, includeMensual: document.getElementById('pdfIncludeMensual').checked, includeEscalera: document.getElementById('pdfIncludeEscalera').checked, monthIdx: Number(document.getElementById('pdfEscaleraMonth').value) || 0 });
+        closeModal('modalExportPdf');
+        setTimeout(() => window.print(), 60);
+      });
+      window.addEventListener('afterprint', () => { document.getElementById('printReportContainer').innerHTML = ''; });
+
+      document.getElementById('btnToggleEditMode').addEventListener('click', () => { if (isEditMode) { isEditMode = false; applyEditModeUI(); renderAll(); } else requireEditMode(); });
+      document.getElementById('btnChangePin').addEventListener('click', () => { if (!requireEditMode()) return; pinModalMode = 'change'; document.getElementById('pinModalTitle').textContent = 'Cambiar PIN'; document.getElementById('pinSubmitBtn').textContent = 'Guardar PIN'; document.getElementById('pinInput').value = ''; openModal('modalPin'); });
+      document.getElementById('formPin').addEventListener('submit', e => {
+        e.preventDefault();
+        const v = document.getElementById('pinInput').value.trim();
+        if (pinModalMode === 'unlock') { if (v === getAdminPin()) { isEditMode = true; applyEditModeUI(); renderAll(); closeModal('modalPin'); showToast('Edición activada'); } else showToast('PIN incorrecto'); }
+        else { if (v.length < 4) return showToast('Mínimo 4 caracteres'); setAdminPin(v); closeModal('modalPin'); showToast('PIN actualizado'); }
+      });
+
+      document.getElementById('btnSeriesAtocha').addEventListener('click', () => requireEditMode() && openSeriesModalForResidencia('atocha'));
+      document.getElementById('btnSeriesMostoles').addEventListener('click', () => requireEditMode() && openSeriesModalForResidencia('mostoles'));
+      document.getElementById('btnOpenAddResidenciaModal').addEventListener('click', () => requireEditMode() && openModal('modalAddResidencia'));
+      document.getElementById('formAddResidencia').addEventListener('submit', e => {
+        e.preventDefault();
+        const name = document.getElementById('newResidenciaName').value.trim();
+        const cycleLength = Math.max(1, Math.min(60, Number(document.getElementById('newResidenciaCycleLen').value) || 21));
+        if (!name) return;
+        state.residences.push({ id: name.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '_' + Date.now().toString().slice(-3), name, cycleLength, fixedCycle21: false });
+        saveState(); populateResidenciaSelects(); renderEscalera(); closeModal('modalAddResidencia');
+      });
+
+      document.getElementById('btnOpenAddRecordModal').addEventListener('click', () => requireEditMode() && openModal('modalRecord'));
+      document.getElementById('btnQuickAddChange').addEventListener('click', () => requireEditMode() && openModal('modalRecord'));
+      document.getElementById('btnOpenAddRecord2026Modal').addEventListener('click', () => requireEditMode() && openModal('modalRecord2026'));
+      document.getElementById('btnOpenAddAgentModal').addEventListener('click', () => { if (!requireEditMode()) return; populateResidenciaSelects(); openModal('modalAddAgent'); });
+      document.getElementById('btnAddAgentFromManager').addEventListener('click', () => { closeModal('modalAgents'); populateResidenciaSelects(); openModal('modalAddAgent'); });
+      document.getElementById('btnOpenAgentsModal').addEventListener('click', () => requireEditMode() && openAgentsEditor());
+      document.getElementById('btnOpenResetModal').addEventListener('click', () => requireEditMode() && openModal('modalConfirmReset'));
+
+      document.getElementById('formAddAgent').addEventListener('submit', e => {
+        e.preventDefault();
+        addNewAgent(document.getElementById('newAgentName').value, document.getElementById('newAgentInitial').value, document.getElementById('newAgentResidencia').value, document.getElementById('newAgentStartDate').value, document.getElementById('newAgentStartTurn').value, document.getElementById('newAgentInitial2027').value);
+        closeModal('modalAddAgent');
+      });
+      document.getElementById('btnConfirmDeleteAgent').addEventListener('click', confirmDeleteAgent);
+      document.getElementById('btnConfirmReset').addEventListener('click', () => { state = createEmptyState(); saveState(); renderAll(); closeModal('modalConfirmReset'); });
+
+      document.getElementById('formRecord').addEventListener('submit', e => {
+        e.preventDefault();
+        const s = Number(document.getElementById('recSolicita').value), h = Number(document.getElementById('recHace').value);
+        if (s === h) return showToast('Deben ser agentes distintos');
+        state.records.push({ id: 'rec_' + Date.now(), fechaSolicitud: document.getElementById('recFechaSol').value, fechaServicio: document.getElementById('recFechaServ').value, solicitaId: s, haceId: h, estado: document.getElementById('recEstado').value, obs: document.getElementById('recObs').value.trim() });
+        saveState(); renderAll(); closeModal('modalRecord');
+      });
+      document.getElementById('formRecord2026').addEventListener('submit', e => {
+        e.preventDefault();
+        state.records2026.push({ id: 'rec26_' + Date.now(), fechaSolicitud: document.getElementById('rec26FechaSol').value, fechaServicio: document.getElementById('rec26FechaServ').value, solicitaId: Number(document.getElementById('rec26Solicita').value), haceId: Number(document.getElementById('rec26Hace').value) || null, estado: document.getElementById('rec26Estado').value, obs: document.getElementById('rec26Obs').value.trim() });
+        saveState(); renderHistorico2026(); closeModal('modalRecord2026');
+      });
+
+      document.getElementById('btnSaveAgents').addEventListener('click', () => {
+        state.agents.forEach(a => {
+          a.name = document.querySelector(`input[data-edit-name="${a.id}"]`).value.trim() || a.name;
+          a.residenciaId = document.querySelector(`select[data-edit-res="${a.id}"]`).value;
+          a.initial = Number(document.querySelector(`input[data-edit-init="${a.id}"]`).value) || 0;
+          a.initial2027 = Number(document.querySelector(`input[data-edit-init27="${a.id}"]`).value) || 0;
+        });
+        saveState(); renderAll(); closeModal('modalAgents');
+      });
+
+      document.querySelectorAll('.quick-cell').forEach(b => b.addEventListener('click', () => { document.getElementById('cellValue').value = b.dataset.val; }));
+      document.getElementById('formCell').addEventListener('submit', e => {
+        e.preventDefault();
+        const val = document.getElementById('cellValue').value.trim();
+        if (val) state.escalera[activeCellKey] = val; else delete state.escalera[activeCellKey];
+        saveState(); renderEscalera(); closeModal('modalCell');
+      });
+
+      document.getElementById('formSeries21').addEventListener('submit', e => {
+        e.preventDefault();
+        const agentId = Number(document.getElementById('seriesAgent').value);
+        const agent = state.agents.find(a => a.id === agentId);
+        const len = getResidenceCycleLength(getResidenciaById(agent ? agent.residenciaId : activeSeriesResidenciaId));
+        const pattern = Array.from({ length: len }, (_, i) => (document.getElementById(`s21_${i}`)?.value || '').trim().toUpperCase());
+        state.series21[agentId] = { startDate: document.getElementById('seriesStartDate').value || '2027-01-01', pattern };
+        saveState(); renderEscalera(); closeModal('modalSeries21');
+      });
+
+      document.getElementById('filterSearch').addEventListener('input', renderHistorico);
+      document.getElementById('filterAgent').addEventListener('change', renderHistorico);
+      document.getElementById('filterStatus').addEventListener('change', renderHistorico);
+      document.getElementById('escaleraMonth').addEventListener('change', renderEscalera);
+      document.getElementById('escaleraAgentFilter').addEventListener('change', renderEscalera);
+
+      applyEditModeUI();
+      renderReglas();
+      populateAgentSelects();
+      renderBalanceAnual();
+      applyMobileLayout();
+      window.addEventListener('resize', applyMobileLayout, { passive: true });
+    });
+  </script>
+</body>
+</html>

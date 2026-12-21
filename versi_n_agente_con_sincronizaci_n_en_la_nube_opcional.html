@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rueda - Atocha cercanías (Consulta Agente)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #F4F1F8; color: #3A164A; }
+    .table-scroll::-webkit-scrollbar { height: 6px; width: 6px; }
+    .table-scroll::-webkit-scrollbar-track { background: #E8E1F0; border-radius: 9999px; }
+    .table-scroll::-webkit-scrollbar-thumb { background: #9B7BB0; border-radius: 9999px; }
+    .tab-btn { transition: background-color 0.12s ease, color 0.12s ease; }
+    .tab-active { background-color: #5C1D73; color: #FFFFFF; }
+    .tab-inactive { background-color: transparent; color: #722B8C; }
+    .tab-inactive:hover { background-color: #EFE8F5; }
+    @media print {
+      @page { size: landscape; margin: 8mm; }
+      body { background: #FFFFFF !important; color: #000000 !important; }
+      header > div:last-child, #toast, #btnPrintPdf, #modalExportPdf { display: none !important; }
+      main { max-width: 100% !important; padding: 0 !important; }
+      .table-scroll { overflow: visible !important; }
+      .sticky { position: static !important; }
+      .print-section-break { break-before: page; page-break-before: always; }
+      .print-only-report { display: block !important; }
+    }
+    .print-only-report { display: none; }
+    body.is-mobile main { padding: 0.85rem 0.75rem 1.5rem; }
+    body.is-mobile header h1 { font-size: 1.05rem; }
+    body.is-mobile .tab-btn { padding: 0.45rem 0.7rem; font-size: 0.75rem; }
+    body.is-mobile table { font-size: 0.75rem; }
+    body.is-mobile th, body.is-mobile td { padding-left: 0.45rem !important; padding-right: 0.45rem !important; }
+    body.is-mobile #balanceChart { max-height: 240px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="bg-[#5C1D73] text-white shadow-sm z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-[#722B8C] flex items-center justify-center shadow-inner">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight">Rueda - Atocha cercanías</h1>
+          <p class="text-xs text-purple-100">Versión Agente · Solo consulta (sync local + nube opcional)</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="syncStatusBadge" class="inline-flex items-center px-3 py-2 rounded-lg bg-white/10 text-purple-100 text-xs font-semibold border border-white/20">Solo lectura · Local</span>
+        <button id="btnPrintPdf" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-sm font-medium border border-white/20">Exportar PDF</button>
+      </div>
+    </div>
+    <div class="bg-white border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <nav class="flex overflow-x-auto gap-1 py-2">
+          <button data-tab="balance-anual" class="tab-btn tab-active whitespace-nowrap px-4 py-2 rounded-lg text-sm font-semibold">Balance anual</button>
+          <button data-tab="historico" class="tab-btn tab-inactive whitespace-nowrap px-4 py-2 rounded-lg text-sm font-semibold">Histórico WhatsApp</button>
+          <button data-tab="balance-mensual" class="tab-btn tab-inactive whitespace-nowrap px-4 py-2 rounded-lg text-sm font-semibold">Balance mensual</button>
+          <button data-tab="escalera" class="tab-btn tab-inactive whitespace-nowrap px-4 py-2 rounded-lg text-sm font-semibold">Escalera 2027</button>
+          <button data-tab="reglas" class="tab-btn tab-inactive whitespace-nowrap px-4 py-2 rounded-lg text-sm font-semibold">Reglas</button>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <section id="tab-balance-anual" class="space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl p-5 shadow-sm border"><p class="text-xs font-semibold uppercase text-slate-500">Total agentes</p><p id="kpiTotalAgentes" class="mt-2 text-3xl font-bold text-[#5C1D73]">0</p></div>
+        <div class="bg-white rounded-2xl p-5 shadow-sm border"><p class="text-xs font-semibold uppercase text-slate-500">Cambios realizados</p><p id="kpiCambiosRealizados" class="mt-2 text-3xl font-bold text-[#722B8C]">0</p></div>
+        <div class="bg-white rounded-2xl p-5 shadow-sm border"><p class="text-xs font-semibold uppercase text-slate-500">Límite superado (&lt; -4)</p><p id="kpiLimiteSuperado" class="mt-2 text-3xl font-bold text-[#991B1B]">0</p></div>
+        <div class="bg-white rounded-2xl p-5 shadow-sm border"><p class="text-xs font-semibold uppercase text-slate-500">Saldo global</p><p id="kpiSaldoGlobal" class="mt-2 text-3xl font-bold text-[#166534]">0</p></div>
+      </div>
+      <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div class="xl:col-span-2 bg-white rounded-2xl shadow-sm border overflow-hidden">
+          <div class="px-6 py-4 border-b"><h2 class="text-base font-bold text-[#5C1D73]">Balance anual por agente</h2></div>
+          <div class="overflow-x-auto table-scroll">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-[#F4F1F8] text-[#5C1D73] text-xs uppercase font-semibold">
+                <tr><th class="px-5 py-3">Agente</th><th class="px-3 py-3 text-center">2026</th><th class="px-3 py-3 text-center">2027</th><th class="px-3 py-3 text-center">+</th><th class="px-3 py-3 text-center">-</th><th class="px-3 py-3 text-center">Neto</th><th class="px-5 py-3 text-center">Estado</th></tr>
+              </thead>
+              <tbody id="balanceAnualBody" class="divide-y"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border p-6"><h2 class="text-base font-bold text-[#5C1D73] mb-3">Balance neto</h2><div class="relative min-h-[300px]"><canvas id="balanceChart"></canvas></div></div>
+      </div>
+    </section>
+
+    <section id="tab-historico" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border p-5 flex flex-wrap gap-3">
+        <input type="text" id="filterSearch" placeholder="Buscar..." class="flex-1 min-w-[200px] px-3 py-2 rounded-xl border text-sm">
+        <select id="filterAgent" class="px-3 py-2 rounded-xl border text-sm bg-white"><option value="">Todos los agentes</option></select>
+        <select id="filterStatus" class="px-3 py-2 rounded-xl border text-sm bg-white"><option value="">Todos</option><option value="Realizado">Realizado</option><option value="Pendiente">Pendiente</option><option value="Cancelado">Cancelado</option><option value="No contabiliza">No contabiliza</option></select>
+      </div>
+      <div class="bg-white rounded-2xl shadow-sm border overflow-hidden">
+        <div class="overflow-x-auto table-scroll">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-[#F4F1F8] text-[#5C1D73] text-xs uppercase font-semibold"><tr><th class="px-4 py-3">Solicitud</th><th class="px-4 py-3">Servicio</th><th class="px-4 py-3">Mes</th><th class="px-4 py-3">Solicita</th><th class="px-4 py-3">Hace</th><th class="px-4 py-3 text-center">Estado</th><th class="px-4 py-3">Obs</th></tr></thead>
+            <tbody id="historicoBody" class="divide-y"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-balance-mensual" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border overflow-hidden">
+        <div class="overflow-x-auto table-scroll">
+          <table class="w-full text-xs text-center border-collapse">
+            <thead class="bg-[#F4F1F8] text-[#5C1D73] uppercase font-semibold"><tr><th class="px-4 py-3 text-left sticky left-0 bg-[#F4F1F8] border-r">Agente</th><th class="px-2.5 py-3">Ene</th><th class="px-2.5 py-3">Feb</th><th class="px-2.5 py-3">Mar</th><th class="px-2.5 py-3">Abr</th><th class="px-2.5 py-3">May</th><th class="px-2.5 py-3">Jun</th><th class="px-2.5 py-3">Jul</th><th class="px-2.5 py-3">Ago</th><th class="px-2.5 py-3">Sep</th><th class="px-2.5 py-3">Oct</th><th class="px-2.5 py-3">Nov</th><th class="px-2.5 py-3">Dic</th><th class="px-4 py-3 bg-purple-100">Total</th></tr></thead>
+            <tbody id="balanceMensualBody" class="divide-y"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-escalera" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border p-5 flex flex-wrap gap-3">
+        <select id="escaleraMonth" class="px-3 py-2 rounded-xl border text-sm bg-white"></select>
+        <select id="escaleraAgentFilter" class="px-3 py-2 rounded-xl border text-sm bg-white"><option value="">Todos los agentes</option></select>
+      </div>
+      <div id="escaleraResidencesContainer" class="space-y-6"></div>
+    </section>
+
+    <section id="tab-reglas" class="hidden"><div id="reglasGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div></section>
+    <section id="printReportContainer" class="print-only-report space-y-6"></section>
+  </main>
+
+  <div id="modalExportPdf" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
+      <div class="px-6 py-4 bg-[#5C1D73] text-white flex items-center justify-between"><h3 class="font-bold text-base">Exportar PDF</h3><button data-close="modalExportPdf" class="text-xl">&times;</button></div>
+      <form id="formExportPdf" class="p-6 space-y-4">
+        <div class="space-y-2 text-sm">
+          <label class="flex items-center gap-2"><input type="checkbox" id="pdfIncludeAnual" checked><span>Balance anual</span></label>
+          <label class="flex items-center gap-2"><input type="checkbox" id="pdfIncludeMensual" checked><span>Balance mensual</span></label>
+          <label class="flex items-center gap-2"><input type="checkbox" id="pdfIncludeEscalera" checked><span>Escalera 2027</span></label>
+        </div>
+        <select id="pdfEscaleraMonth" class="w-full px-3 py-2 rounded-xl border text-sm bg-white"></select>
+        <div class="flex justify-end gap-2"><button type="button" data-close="modalExportPdf" class="px-4 py-2 rounded-xl border text-sm">Cancelar</button><button type="submit" class="px-4 py-2 rounded-xl bg-[#5C1D73] text-white text-sm font-semibold">Generar PDF</button></div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'rueda_2027_state_v1';
+    const CLOUD_CONFIG_KEY = 'rueda_2027_cloud_cfg_v1';
+    const DEFAULT_RESIDENCES = [{ id: 'atocha', name: 'Atocha', cycleLength: 21, fixedCycle21: true }, { id: 'mostoles', name: 'Móstoles', cycleLength: 9, fixedCycle21: false, fixedCycleLength: 9 }];
+    const RULES = [
+      { title: '1. Canal', desc: 'Peticiones por grupo de WhatsApp.' }, { title: '2. Límite', desc: 'Máximo -4 días.' },
+      { title: '3. Plazo', desc: 'Devolución en 4 meses.' }, { title: '4. Asignación', desc: 'Orden o mayor negativo.' },
+      { title: '5. Vacaciones', desc: 'Sin cambios en vacaciones.' }, { title: '6. Cumplimiento', desc: 'No fallar a turnos aceptados.' },
+      { title: '7. Movilidad', desc: 'Saldar deuda cuanto antes.' }, { title: '8. Aviso', desc: 'Confirmar nuevos turnos.' }
+    ];
+    const MONTHS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+    const DAY_LETTERS = ['D','L','M','X','J','V','S'];
+
+    function detectMobileBrowser() {
+      return Boolean((navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || window.matchMedia('(max-width: 767px)').matches);
+    }
+    function applyMobileLayout() { document.body.classList.toggle('is-mobile', detectMobileBrowser()); }
+
+    let balanceChart = null;
+    let lastPayloadHash = '';
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && Array.isArray(p.agents)) { lastPayloadHash = raw; return { residences: p.residences || DEFAULT_RESIDENCES, agents: p.agents, records: p.records || [], records2026: p.records2026 || [], escalera: p.escalera || {}, series21: p.series21 || {} }; }
+        }
+      } catch (e) {}
+      return { residences: DEFAULT_RESIDENCES, agents: [], records: [], records2026: [], escalera: {}, series21: {} };
+    }
+
+    function applyIncomingState(raw) {
+      if (!raw) return;
+      const str = typeof raw === 'string' ? raw : JSON.stringify(raw);
+      if (str === lastPayloadHash) return;
+      const p = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!p || !Array.isArray(p.agents)) return;
+      lastPayloadHash = str;
+      state = { residences: p.residences || DEFAULT_RESIDENCES, agents: p.agents, records: p.records || [], records2026: p.records2026 || [], escalera: p.escalera || {}, series21: p.series21 || {} };
+      populateSelects();
+      const tab = document.querySelector('.tab-btn.tab-active')?.dataset.tab || 'balance-anual';
+      if (tab === 'balance-anual') renderBalanceAnual();
+      else if (tab === 'historico') renderHistorico();
+      else if (tab === 'balance-mensual') renderBalanceMensual();
+      else if (tab === 'escalera') renderEscalera();
+    }
+
+    async function pollCloud() {
+      try {
+        const cfg = JSON.parse(localStorage.getItem(CLOUD_CONFIG_KEY) || 'null');
+        if (!cfg || !cfg.url || !cfg.anonKey) return;
+        const docId = encodeURIComponent(cfg.docId || 'rueda_2027');
+        const res = await fetch(`${cfg.url.replace(/\/+$/, '')}/rest/v1/rueda_state?id=eq.${docId}&select=payload`, {
+          headers: { 'apikey': cfg.anonKey, 'Authorization': `Bearer ${cfg.anonKey}` }
+        });
+        if (!res.ok) return;
+        const rows = await res.json();
+        if (rows && rows[0] && rows[0].payload) {
+          applyIncomingState(rows[0].payload);
+          document.getElementById('syncStatusBadge').textContent = 'Solo lectura · Nube';
+        }
+      } catch (e) {}
+    }
+
+    function setupRealtimeSync() {
+      window.addEventListener('storage', e => { if (e.key === STORAGE_KEY && e.newValue) applyIncomingState(e.newValue); });
+      if (typeof BroadcastChannel !== 'undefined') {
+        const ch = new BroadcastChannel('rueda_2027_sync_v1');
+        ch.onmessage = e => { if (e.data && e.data.type === 'state_update') applyIncomingState(e.data.payload); };
+      }
+      pollCloud();
+      setInterval(pollCloud, 8000);
+    }
+
+    function getAgentName(id) { return (state.agents.find(a => a.id === Number(id)) || { name: 'Desconocido' }).name; }
+    function escapeHtml(str) { return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m])); }
+    function formatDateEs(iso) { if (!iso) return '—'; const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; }
+
+    function calculateStats() {
+      const stats = {};
+      state.agents.forEach(a => { const s26 = Number(a.initial)||0, s27 = Number(a.initial2027)||0; stats[a.id] = { id: a.id, name: a.name, initial: s26, initial2027: s27, done: 0, requested: 0, net: s26+s27, monthly: Array(12).fill(0) }; });
+      let totalDoneRecords = 0;
+      state.records.forEach(r => {
+        if (r.estado !== 'Realizado') return;
+        totalDoneRecords++;
+        const m = r.fechaServicio ? new Date(r.fechaServicio + 'T00:00:00').getMonth() : -1;
+        if (stats[r.haceId]) { stats[r.haceId].done++; stats[r.haceId].net++; if (m>=0) stats[r.haceId].monthly[m]++; }
+        if (stats[r.solicitaId]) { stats[r.solicitaId].requested++; stats[r.solicitaId].net--; if (m>=0) stats[r.solicitaId].monthly[m]--; }
+      });
+      return { stats, totalDoneRecords };
+    }
+
+    function getEstadoBadge(net) {
+      if (net >= 0) return { label: net > 0 ? 'A favor' : 'Al día', cls: 'bg-[#DCFCE7] text-[#166534]' };
+      if (net >= -4) return { label: 'En negativo', cls: 'bg-[#FEF3C7] text-[#92400E]' };
+      return { label: 'Límite superado', cls: 'bg-[#FEE2E2] text-[#991B1B]' };
+    }
+
+    function renderBalanceAnual() {
+      const { stats, totalDoneRecords } = calculateStats();
+      const tbody = document.getElementById('balanceAnualBody');
+      tbody.innerHTML = '';
+      let over = 0, bal = 0;
+      const labels = [], vals = [], cols = [];
+      state.agents.forEach(a => {
+        const s = stats[a.id];
+        if (s.net < -4) over++; bal += s.net;
+        const badge = getEstadoBadge(s.net);
+        labels.push(a.name.split(' ').slice(0,2).join(' ')); vals.push(s.net); cols.push(s.net>=0?'#166534':(s.net>=-4?'#D97706':'#991B1B'));
+        tbody.innerHTML += `<tr><td class="px-5 py-3 font-medium text-[#5C1D73]">${escapeHtml(a.name)}</td><td class="px-3 py-3 text-center">${s.initial}</td><td class="px-3 py-3 text-center">${s.initial2027}</td><td class="px-3 py-3 text-center font-semibold text-[#166534]">${s.done}</td><td class="px-3 py-3 text-center font-semibold text-[#991B1B]">${s.requested}</td><td class="px-3 py-3 text-center font-bold">${s.net}</td><td class="px-5 py-3 text-center"><span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${badge.cls}">${badge.label}</span></td></tr>`;
+      });
+      document.getElementById('kpiTotalAgentes').textContent = state.agents.length;
+      document.getElementById('kpiCambiosRealizados').textContent = totalDoneRecords;
+      document.getElementById('kpiLimiteSuperado').textContent = over;
+      document.getElementById('kpiSaldoGlobal').textContent = bal;
+      const c = document.getElementById('balanceChart');
+      if (c) {
+        if (balanceChart) { balanceChart.data.labels = labels; balanceChart.data.datasets[0].data = vals; balanceChart.data.datasets[0].backgroundColor = cols; balanceChart.update('none'); }
+        else balanceChart = new Chart(c.getContext('2d'), { type: 'bar', data: { labels, datasets: [{ data: vals, backgroundColor: cols, borderRadius: 6 }] }, options: { responsive: true, maintainAspectRatio: false, animation: false, indexAxis: 'y', plugins: { legend: { display: false } } } });
+      }
+    }
+
+    function renderHistorico() {
+      const search = document.getElementById('filterSearch').value.toLowerCase().trim();
+      const af = document.getElementById('filterAgent').value;
+      const sf = document.getElementById('filterStatus').value;
+      const tbody = document.getElementById('historicoBody');
+      const rows = state.records.filter(r => (!search || (getAgentName(r.solicitaId)+getAgentName(r.haceId)+(r.obs||'')).toLowerCase().includes(search)) && (!af || String(r.solicitaId)===af || String(r.haceId)===af) && (!sf || r.estado===sf));
+      tbody.innerHTML = rows.length ? rows.map(r => { const m = r.fechaServicio ? new Date(r.fechaServicio+'T00:00:00').getMonth() : -1; return `<tr><td class="px-4 py-3">${formatDateEs(r.fechaSolicitud)}</td><td class="px-4 py-3 font-medium">${formatDateEs(r.fechaServicio)}</td><td class="px-4 py-3">${m>=0?MONTHS[m]:'—'}</td><td class="px-4 py-3 text-[#991B1B]">${escapeHtml(getAgentName(r.solicitaId))}</td><td class="px-4 py-3 text-[#166534]">${escapeHtml(getAgentName(r.haceId))}</td><td class="px-4 py-3 text-center">${escapeHtml(r.estado||'—')}</td><td class="px-4 py-3">${escapeHtml(r.obs||'—')}</td></tr>`; }).join('') : `<tr><td colspan="7" class="px-6 py-8 text-center text-slate-400">Sin cambios.</td></tr>`;
+    }
+
+    function renderBalanceMensual() {
+      const { stats } = calculateStats();
+      document.getElementById('balanceMensualBody').innerHTML = state.agents.map(a => { const s = stats[a.id]; return `<tr><td class="px-4 py-2.5 text-left font-medium text-[#5C1D73] sticky left-0 bg-white border-r">${escapeHtml(a.name)}</td>` + s.monthly.map(v => `<td class="px-2.5 py-2.5">${v}</td>`).join('') + `<td class="px-4 py-2.5 font-bold bg-[#F4F1F8]">${s.monthly.reduce((x,y)=>x+y,0)}</td></tr>`; }).join('');
+    }
+
+    function renderEscalera() {
+      const m = Number(document.getElementById('escaleraMonth').value) || 0;
+      const af = document.getElementById('escaleraAgentFilter').value;
+      const days = new Date(2027, m + 1, 0).getDate();
+      document.getElementById('escaleraResidencesContainer').innerHTML = state.residences.map(res => {
+        const agents = state.agents.filter(a => (a.residenciaId||'atocha')===res.id && (!af || String(a.id)===af));
+        return `<div class="bg-white rounded-2xl shadow-sm border overflow-hidden"><div class="px-5 py-3 bg-[#F4F1F8] border-b font-bold text-sm text-[#5C1D73]">Residencia: ${escapeHtml(res.name)}</div><div class="overflow-x-auto table-scroll"><table class="w-full text-xs text-center border-collapse"><thead class="bg-[#F4F1F8]"><tr><th class="px-3 py-2 text-left sticky left-0 bg-[#F4F1F8] border-r">Agente</th>${Array.from({length:days},(_,i)=>`<th class="px-1.5 py-2 border-l">${DAY_LETTERS[new Date(2027,m,i+1).getDay()]}<br>${i+1}</th>`).join('')}</tr></thead><tbody class="divide-y">${agents.map(a=>`<tr><td class="px-3 py-2 text-left font-medium sticky left-0 bg-white border-r whitespace-nowrap">${escapeHtml(a.name)}</td>${Array.from({length:days},(_,i)=>{ const d=i+1; const iso=`2027-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`; const manual=state.escalera[`${iso}_${a.id}`]; const cfg=state.series21&&state.series21[a.id]; let val=manual||''; if(!val&&cfg&&cfg.pattern&&cfg.pattern.length){ const diff=Math.floor((Date.UTC(2027,m,d)-Date.parse((cfg.startDate||'2027-01-01')+'T00:00:00Z'))/86400000); if(diff>=0) val=cfg.pattern[diff%cfg.pattern.length]||''; } return `<td class="border-l py-2 px-1">${escapeHtml(val)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+      }).join('');
+    }
+
+    function renderReglas() { document.getElementById('reglasGrid').innerHTML = RULES.map(r => `<div class="bg-white rounded-2xl shadow-sm border p-5"><h3 class="font-bold text-[#5C1D73] text-sm">${r.title}</h3><p class="text-sm text-slate-600 mt-1">${r.desc}</p></div>`).join(''); }
+    function populateSelects() { const opts = state.agents.map(a => `<option value="${a.id}">${escapeHtml(a.name)}</option>`).join(''); ['filterAgent','escaleraAgentFilter'].forEach(id => { const el = document.getElementById(id); const p = el.value; el.innerHTML = `<option value="">Todos los agentes</option>` + opts; el.value = p; }); }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const mSel = document.getElementById('escaleraMonth'), pSel = document.getElementById('pdfEscaleraMonth');
+      MONTHS.forEach((m, i) => { mSel.add(new Option(m, i)); pSel.add(new Option(m, i)); });
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => {
+        const t = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => { b.classList.toggle('tab-active', b===btn); b.classList.toggle('tab-inactive', b!==btn); });
+        ['balance-anual','historico','balance-mensual','escalera','reglas'].forEach(x => document.getElementById(`tab-${x}`).classList.toggle('hidden', x!==t));
+        if (t==='balance-anual') { renderBalanceAnual(); if (balanceChart) balanceChart.resize(); }
+        else if (t==='historico') renderHistorico();
+        else if (t==='balance-mensual') renderBalanceMensual();
+        else if (t==='escalera') renderEscalera();
+      }));
+      document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => document.getElementById(b.dataset.close).classList.add('hidden')));
+      document.getElementById('btnPrintPdf').addEventListener('click', () => document.getElementById('modalExportPdf').classList.remove('hidden'));
+      document.getElementById('formExportPdf').addEventListener('submit', e => {
+        e.preventDefault();
+        const { stats } = calculateStats();
+        document.getElementById('printReportContainer').innerHTML = `<div><h2 class="text-lg font-bold mb-2">Balance anual — Rueda 2027</h2><table class="w-full text-xs border-collapse border"><thead><tr><th class="p-2 border text-left">Agente</th><th class="p-2 border">Neto</th></tr></thead><tbody>${state.agents.map(a=>`<tr><td class="p-2 border">${escapeHtml(a.name)}</td><td class="p-2 border text-center">${stats[a.id].net}</td></tr>`).join('')}</tbody></table></div>`;
+        document.getElementById('modalExportPdf').classList.add('hidden');
+        setTimeout(() => window.print(), 60);
+      });
+      window.addEventListener('afterprint', () => { document.getElementById('printReportContainer').innerHTML = ''; });
+      ['filterSearch','filterAgent','filterStatus'].forEach(id => document.getElementById(id).addEventListener('input', renderHistorico));
+      ['escaleraMonth','escaleraAgentFilter'].forEach(id => document.getElementById(id).addEventListener('change', renderEscalera));
+      renderReglas(); populateSelects(); renderBalanceAnual(); setupRealtimeSync(); applyMobileLayout();
+      window.addEventListener('resize', applyMobileLayout, { passive: true });
+    });
+  </script>
+</body>
+</html>
